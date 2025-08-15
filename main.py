@@ -1,60 +1,15 @@
 import pygame
-from PIL import Image
 import time
 import random
-
-# — INIT —
-pygame.init()
-WIDTH, HEIGHT = 1000, 700
-WIN = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption('Space Dodge')
-FONT = pygame.font.SysFont("comicsans", 32)
-
-# — CONSTANTS —
-BG_PATH = './img/space.gif'
-PLAYER_WIDTH, PLAYER_HEIGHT = 60, 85
-PLAYER_VELOCITY = 6
-HEALTH = 3
-HIT_DAMAGE = 1
-PROJECTILE_WIDTH, PROJECTILE_HEIGHT = 7, 20
-PROJECTILE_VELOCITY = 5
-FPS = 60
-
-# — ASSETS —
-SPRITE = pygame.image.load('./img/ship-sprite.png')
-SPRITE = pygame.transform.scale(SPRITE, (PLAYER_WIDTH, PLAYER_HEIGHT))
-on_hit  = pygame.mixer.Sound('./sounds/laughter.wav')
-on_loose = pygame.mixer.Sound('./sounds/boom.wav')
+from Player import Player
+from constants import WIDTH, HEIGHT, WIN, FONT, BG_PATH, PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_VELOCITY, HEALTH, HIT_DAMAGE, PROJECTILE_WIDTH, PROJECTILE_HEIGHT, PROJECTILE_VELOCITY, FPS, NEXT_STAGE, SPRITE, on_hit, on_loose, BG_FRAMES, FRAME_COUNT
+from next_stage import next_stage_function
+from controller import player_controller
 
 
-# — PRELOAD GIF ONCE —
-def load_and_prepare_gif(path):
-    pil_gif = Image.open(path)
-    frames = []
-    for i in range(pil_gif.n_frames):
-        pil_gif.seek(i)
-        frame = pil_gif.convert("RGBA")
-        surf = pygame.image.fromstring(frame.tobytes(), frame.size, frame.mode)
-        surf = pygame.transform.scale(surf, (WIDTH, HEIGHT))
-        frames.append(surf)
-    return frames
-
-BG_FRAMES = load_and_prepare_gif(BG_PATH)
-FRAME_COUNT = len(BG_FRAMES)
 
 
-# — PLAYER CLASS —
-class Player(pygame.sprite.Sprite):
-    def __init__(self):
-        super().__init__()
-        self.image = SPRITE
-        self.rect  = self.image.get_rect()
-        self.health = HEALTH
-        self.rect.x = random.randrange(100, WIDTH - PLAYER_WIDTH)
-        self.rect.y = HEIGHT - PLAYER_HEIGHT
-
-
-# — DRAW FUNC —
+    # — DRAW FUNC —
 def draw(player, elapsed_time, projectiles, frame_index):
     # Background
     WIN.blit(BG_FRAMES[frame_index], (0, 0))
@@ -76,11 +31,13 @@ def draw(player, elapsed_time, projectiles, frame_index):
 def hit_on_collision(player):
     if player.health != 1:
         on_hit.play()
+        on_hit.set_volume(0.2)
     player.health -= HIT_DAMAGE
     return player.health
 
 def player_lost(player, elapsed_time):
     on_loose.play()
+    on_loose.set_volume(0.1)
     lost_text = FONT.render(f'You lost! Score: {int(elapsed_time)}', True, 'white')
     WIN.blit(lost_text, ((WIDTH - lost_text.get_width())//2,
                          (HEIGHT - lost_text.get_height())//2))
@@ -88,10 +45,23 @@ def player_lost(player, elapsed_time):
     pygame.time.delay(4000)
 
 
+
+def draw_on_next():
+    next_text = FONT.render(f'Good job! Now prepare', True, 'white')
+    WIN.blit(next_text, ((WIDTH - next_text.get_width())//2,
+                         (HEIGHT - next_text.get_height())//2))
+    pygame.display.flip()
+    pygame.time.delay(3500)
+    return True
+    #declare new loop
+
 # — MAIN LOOP —
 def main():
+
+    global NEXT_STAGE
     clock = pygame.time.Clock()
     player = Player()
+
     projectiles = []
     start_time = time.time()
     projectile_timer = 0
@@ -100,58 +70,65 @@ def main():
     run = True
 
     while run:
+
         dt = clock.tick(FPS) #ms since last tick
-        projectile_timer += dt
+
         elapsed_time = time.time() - start_time
 
-        # spawn projectiles
-        if projectile_timer > projectile_interval:
-            for _ in range(random.randint(1, 6)):
-                x = random.randint(0, WIDTH - PROJECTILE_WIDTH)
-                projectiles.append(pygame.Rect(x, -PROJECTILE_HEIGHT,
-                                               PROJECTILE_WIDTH, PROJECTILE_HEIGHT))
-            projectile_timer = 0
-            projectile_interval = max(220, projectile_interval - 180)
+        if not NEXT_STAGE:
+            if int(elapsed_time) == 20:
+                projectiles = []
+                projectile_timer = 0
+                NEXT_STAGE = draw_on_next()
+            else:
+                projectile_timer += dt
+            # spawn projectiles
 
-        # events
-        for ev in pygame.event.get():
-            if ev.type == pygame.QUIT:
-                run = False
+            if projectile_timer > projectile_interval:
+                for _ in range(random.randint(1, 6)):
+                    x = random.randint(0, WIDTH - PROJECTILE_WIDTH)
+                    projectiles.append(pygame.Rect(x, -PROJECTILE_HEIGHT,
+                                                   PROJECTILE_WIDTH, PROJECTILE_HEIGHT))
+                projectile_timer = 0
+                projectile_interval = max(220, projectile_interval - 180)
 
-        # controller
-        keys = pygame.key.get_pressed()
-        if keys[pygame.K_LEFT] and player.rect.x > 0:
-            player.rect.x -= PLAYER_VELOCITY
-        if keys[pygame.K_RIGHT] and player.rect.x < WIDTH - PLAYER_WIDTH:
-            player.rect.x += PLAYER_VELOCITY
-        if keys[pygame.K_UP] and player.rect.y > 0:
-            player.rect.y -= PLAYER_VELOCITY
-        if keys[pygame.K_DOWN] and player.rect.y < HEIGHT - PLAYER_HEIGHT:
-            player.rect.y += PLAYER_VELOCITY
+            # events
+            for ev in pygame.event.get():
+                if ev.type == pygame.QUIT:
+                    run = False
 
-        #detect collisions
-        hit = False
-        for p in projectiles[:]:
-            p.y += PROJECTILE_VELOCITY
-            if p.y > HEIGHT:
-                projectiles.remove(p)
-            elif p.colliderect(player):
-                projectiles.remove(p)
-                hit = True
-                break
+            # controller
+            keys = pygame.key.get_pressed()
+            player_controller(player=player, keys=keys)
 
-        if hit:
-            hp = hit_on_collision(player)
-            if hp == 0:
-                draw(player, elapsed_time, projectiles, frame_index) # update hp
-                player_lost(player, elapsed_time)
-                break
+            #detect collisions
+            hit = False
+            for p in projectiles[:]:
+                p.y += PROJECTILE_VELOCITY
+                if p.y > HEIGHT:
+                    projectiles.remove(p)
+                elif p.colliderect(player):
+                    projectiles.remove(p)
+                    hit = True
+                    break
 
+            if hit:
+                hp = hit_on_collision(player)
+                if hp == 0:
+                    draw(player, elapsed_time, projectiles, frame_index) # update hp
+                    player_lost(player, elapsed_time)
+                    break
+            draw(player, elapsed_time, projectiles, frame_index)
+            # advance GIF frame
 
-        draw(player, elapsed_time, projectiles, frame_index)
-
-        # advance GIF frame
+        else:
+            player.health = 3
+            next_stage_function(player, elapsed_time, frame_index)
         frame_index = (frame_index + 1) % FRAME_COUNT
+
+
+
+
 
     pygame.quit()
 
