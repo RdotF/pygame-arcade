@@ -10,3 +10,4 @@ class Player(pygame.sprite.Sprite):
         self.health = HEALTH
         self.rect.x = random.randrange(100, WIDTH - PLAYER_WIDTH)
         self.rect.y = HEIGHT - PLAYER_HEIGHT
+        self.can_shoot = False  # Initialize the shooting ability

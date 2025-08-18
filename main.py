@@ -5,9 +5,9 @@ from Player import Player
 from constants import WIDTH, HEIGHT, WIN, FONT, BG_PATH, PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_VELOCITY, HEALTH, HIT_DAMAGE, PROJECTILE_WIDTH, PROJECTILE_HEIGHT, PROJECTILE_VELOCITY, FPS, NEXT_STAGE, SPRITE, on_hit, on_loose, BG_FRAMES, FRAME_COUNT
 from next_stage import next_stage_function
 from controller import player_controller
+from collide import hit_on_collision
 
-
-
+pygame.init()
 
     # — DRAW FUNC —
 def draw(player, elapsed_time, projectiles, frame_index):
@@ -28,21 +28,7 @@ def draw(player, elapsed_time, projectiles, frame_index):
 
 
 # — COLLISION & LOSS HANDLERS —
-def hit_on_collision(player):
-    if player.health != 1:
-        on_hit.play()
-        on_hit.set_volume(0.2)
-    player.health -= HIT_DAMAGE
-    return player.health
 
-def player_lost(player, elapsed_time):
-    on_loose.play()
-    on_loose.set_volume(0.1)
-    lost_text = FONT.render(f'You lost! Score: {int(elapsed_time)}', True, 'white')
-    WIN.blit(lost_text, ((WIDTH - lost_text.get_width())//2,
-                         (HEIGHT - lost_text.get_height())//2))
-    pygame.display.flip()
-    pygame.time.delay(4000)
 
 
 
@@ -76,7 +62,7 @@ def main():
         elapsed_time = time.time() - start_time
 
         if not NEXT_STAGE:
-            if int(elapsed_time) == 20:
+            if int(elapsed_time) ==  60:
                 projectiles = []
                 projectile_timer = 0
                 NEXT_STAGE = draw_on_next()
@@ -113,7 +99,7 @@ def main():
                     break
 
             if hit:
-                hp = hit_on_collision(player)
+                hp = hit_on_collision(player, HIT_DAMAGE)
                 if hp == 0:
                     draw(player, elapsed_time, projectiles, frame_index) # update hp
                     player_lost(player, elapsed_time)
@@ -122,12 +108,9 @@ def main():
             # advance GIF frame
 
         else:
-            player.health = 3
-            next_stage_function(player, elapsed_time, frame_index)
+
+            next_stage_function(player, elapsed_time, frame_index, dt)
         frame_index = (frame_index + 1) % FRAME_COUNT
-
-
-
 
 
     pygame.quit()
